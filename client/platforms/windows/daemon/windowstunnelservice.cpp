@@ -124,7 +124,6 @@ bool WindowsTunnelService::start(const QString& configData) {
     }
     m_logthread.quit();
     m_logthread.wait();
-    delete m_logworker;
     m_logworker = nullptr;
   });
 
@@ -238,17 +237,25 @@ static bool stopAndDeleteTunnelService(SC_HANDLE service) {
 QString WindowsTunnelService::uapiCommand(const QString& command) {
   // Create a pipe to the tunnel service.
   LPTSTR tunnelName = (LPTSTR)TEXT(TUNNEL_NAMED_PIPE);
-  HANDLE pipe = CreateFile(tunnelName, GENERIC_READ | GENERIC_WRITE, 0, nullptr,
-                           OPEN_EXISTING, 0, nullptr);
+  HANDLE pipe = INVALID_HANDLE_VALUE;
+  for (int attempt = 0; attempt < 30; ++attempt) {
+    pipe = CreateFile(tunnelName, GENERIC_READ | GENERIC_WRITE, 0, nullptr,
+                      OPEN_EXISTING, 0, nullptr);
+    if (pipe != INVALID_HANDLE_VALUE) {
+      break;
+    }
+    const DWORD error = GetLastError();
+    if (error != ERROR_PIPE_BUSY && error != ERROR_FILE_NOT_FOUND) {
+      logger.error() << "UAPI pipe open failed; Win32 error:" << error;
+      return QString();
+    }
+    Sleep(100);
+  }
   if (pipe == INVALID_HANDLE_VALUE) {
+    logger.error() << "UAPI pipe unavailable after retries";
     return QString();
   }
-
   auto guard = qScopeGuard([&] { CloseHandle(pipe); });
-  if (!WaitNamedPipe(tunnelName, 1000)) {
-    WindowsUtils::windowsLog("Failed to wait for named pipes");
-    return QString();
-  }
 
   DWORD mode = PIPE_READMODE_BYTE;
   if (!SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr)) {
