@@ -121,6 +121,7 @@ bool WireguardUtilsWindows::addInterface(const InterfaceConfig& config) {
   DWORD result = ConvertInterfaceAliasToLuid((wchar_t*)ifAlias.utf16(), &luid);
   if (result != 0) {
     logger.error() << "Failed to lookup LUID:" << result;
+    m_tunnel.stop();
     return false;
   }
   m_luid = luid.Value;
