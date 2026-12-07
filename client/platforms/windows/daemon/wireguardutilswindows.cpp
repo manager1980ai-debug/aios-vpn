@@ -193,8 +193,28 @@ bool WireguardUtilsWindows::updatePeer(const InterfaceConfig& config) {
     m_routeMonitor->addExclusionRoute(IPAddress(config.m_serverIpv6AddrIn));
   }
 
-  QString reply = m_tunnel.uapiCommand(message);
-  logger.debug() << "DATA:" << reply;
+  const QString reply = m_tunnel.uapiCommand(message);
+  bool foundStatus = false;
+  int status = -1;
+  for (const QString& line : reply.split('\n')) {
+    if (!line.startsWith("errno=")) {
+      continue;
+    }
+    bool ok = false;
+    const int value = line.mid(6).trimmed().toInt(&ok);
+    if (!ok || foundStatus) {
+      logger.error() << "UAPI peer update: invalid status response";
+      return false;
+    }
+    foundStatus = true;
+    status = value;
+  }
+  if (!foundStatus || status != 0) {
+    logger.error() << "UAPI peer update failed; status present:"
+                   << foundStatus << "errno:" << status;
+    return false;
+  }
+  logger.debug() << "UAPI peer update accepted";
   return true;
 }
 
