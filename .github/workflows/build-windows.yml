@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - master
+      - diagnostics/windows-uapi-20261207
     paths-ignore:
       - '**.md'
   workflow_dispatch:
@@ -90,6 +91,7 @@ jobs:
     # Прямая ссылка без входа в GitHub:
     # https://github.com/manager1980ai-debug/aios-vpn/releases/tag/aios-windows
     - name: 'Publish MSI to public release'
+      if: github.ref == 'refs/heads/master'
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
